@@ -466,7 +466,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Smartwatch Booting...");
 
     // 一开机首先启动中央故障诊断服务
-    ESP_ERROR_CHECK(service_diag_init());
+    ESP_ERROR_CHECK(service_diag_init()); // 初始化诊断服务层，确保后续的任何错误都能被捕获和上报
 
     // 优化点：一开机立即初始化硬件总线
     i2c_master_bus_handle_t i2c_bus_handle = NULL;
