@@ -3,6 +3,8 @@
 
 #include "esp_err.h"
 #include <stdint.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 // ================== 故障代码定义 (32位通知值的各个Bit位) ==================
 #define DIAG_ERR_MAX30102_I2C (1 << 0)  // Bit 0: MAX30102 心率传感器 I2C 错误
@@ -21,5 +23,10 @@ esp_err_t service_diag_init(void);
  * @param error_bit 故障标志位 (如 DIAG_ERR_MAX30102_I2C)
  */
 void service_diag_report_error(uint32_t error_bit);
+
+/**
+ * @brief 只读获取系统诊断任务的句柄（供外部监测任务 seebyte 读取，但不允许外部修改）
+ */
+TaskHandle_t service_diag_get_task_handle(void);
 
 #endif // SERVICE_DIAG_H

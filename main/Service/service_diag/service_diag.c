@@ -22,7 +22,7 @@ static void service_diag_task(void *pvParameters)
         // 参数 2: 醒来后清除所有已读位 (0xFFFFFFFF)
         // 参数 3: 传出当前被置 1 的所有 32 位故障值
         // 参数 4: portMAX_DELAY 无限期阻塞，无故障时不消耗任何 CPU 资源
-        if (xTaskNotifyWait(0x00, 0xFFFFFFFF, &active_errors, portMAX_DELAY) == pdTRUE)//参数1和2是位清零操作
+        if (xTaskNotifyWait(0x00, 0xFFFFFFFF, &active_errors, portMAX_DELAY) == pdTRUE) // 参数1和2是位清零操作
         {
 
             ESP_LOGW(TAG, "==================================================");
@@ -66,8 +66,8 @@ static void service_diag_task(void *pvParameters)
 
 esp_err_t service_diag_init(void)
 {
-    // 创建低优先级的后台故障监测任务 (分配 3KB 堆栈，优先级 4)
-    BaseType_t ret = xTaskCreate(service_diag_task, "diag_task", 1024 * 3, NULL, 4, &s_diag_task_handle);
+    // 创建低优先级的后台故障监测任务 (分配 16KB 堆栈，优先级 4)
+    BaseType_t ret = xTaskCreate(service_diag_task, "diag_task", 1024 * 4, NULL, 4, &s_diag_task_handle);
     if (ret != pdPASS) // 创建失败
     {
         ESP_LOGE(TAG, "Failed to create diagnostic task!");
@@ -85,4 +85,9 @@ void service_diag_report_error(uint32_t error_bit)
         // 这样可以同时累加多个故障标志，而不会发生覆盖！
         xTaskNotify(s_diag_task_handle, error_bit, eSetBits);
     }
+}
+
+TaskHandle_t service_diag_get_task_handle(void)
+{
+    return s_diag_task_handle; // 直接返回这个被 static 保护的句柄
 }

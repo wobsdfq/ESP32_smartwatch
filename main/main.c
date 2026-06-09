@@ -31,7 +31,11 @@ static lv_obj_t *g_lbl_weather = NULL; // 天气标签
 static lv_obj_t *g_lbl_hr = NULL;      // 心率标签
 static lv_obj_t *g_lbl_spo2 = NULL;    // 血氧标签
 
-static TaskHandle_t g_ppg_task_handle = NULL; // 新增：保存心率任务句柄
+static TaskHandle_t g_ppg_task_handle = NULL;           // 保存心率任务句柄
+static TaskHandle_t g_ui_task_handle = NULL;            // 保存 UI 任务的句柄
+static TaskHandle_t g_power_task_handle = NULL;         // 保存电源管理任务的句柄
+static TaskHandle_t g_network_boot_task_handle = NULL;  // 保存网络引导任务的句柄
+static TaskHandle_t g_weather_fetch_task_handle = NULL; // 保存天气获取任务的句柄
 
 // 初始化一个极简的、黑底白字的圆形表盘 UI
 static void init_simple_ui(void)
@@ -356,6 +360,11 @@ void ui_display_task(void *pvParameters)
     TickType_t last_wake_time = xTaskGetTickCount();
     const TickType_t xFrequency = pdMS_TO_TICKS(10); // 10ms 的周期
 
+    // 在任务启动时打印一次栈水位，避免拖慢UI刷新
+    vTaskDelay(pdMS_TO_TICKS(2000)); // 延时2秒，让任务跑过几个状态，测出真实的峰值消耗
+    UBaseType_t ui_stack_rem = uxTaskGetStackHighWaterMark(NULL);
+    ESP_LOGI("STACK_DEBUG", "ui_display_task remaining stack: %u bytes", ui_stack_rem * 4);
+
     while (1)
     {
         // 【非阻塞式等待】：每 10ms 检查一次队列，防止卡死 LVGL 的定时处理任务
@@ -455,9 +464,55 @@ void network_boot_task(void *pvParameters)
     service_net_wifi_stop();
 
     // 4. 创建周期的天气获取任务
-    xTaskCreate(weather_fetch_task, "weather_fetch_task", 1024 * 4, NULL, 1, NULL);
+    xTaskCreate(weather_fetch_task, "weather_fetch_task", 1024 * 3, NULL, 1, &g_weather_fetch_task_handle);
 
     vTaskDelete(NULL);
+}
+
+// 监测任务：每 6 秒打印一次 UI、PPG 和电源管理任务的历史峰值剩余栈空间，监控内存泄漏和栈溢出风险
+void seebyte(void *pvParameters)
+{
+    while (1)
+    {
+        if (g_ui_task_handle != NULL)
+        {
+            UBaseType_t ui_stack_rem = uxTaskGetStackHighWaterMark(g_ui_task_handle);
+            ESP_LOGW("DIAG", "UI Task historical peak remaining stack: %u bytes", ui_stack_rem * 4);
+        }
+
+        if (g_ppg_task_handle != NULL)
+        {
+            UBaseType_t ppg_stack_rem = uxTaskGetStackHighWaterMark(g_ppg_task_handle);
+            ESP_LOGW("DIAG", "PPG Task historical peak remaining stack: %u bytes", ppg_stack_rem * 4);
+        }
+
+        if (g_power_task_handle != NULL)
+        {
+            UBaseType_t power_stack_rem = uxTaskGetStackHighWaterMark(g_power_task_handle);
+            ESP_LOGW("DIAG", "Power Task historical peak remaining stack: %u bytes", power_stack_rem * 4);
+        }
+
+        if (g_weather_fetch_task_handle != NULL)
+        {
+            UBaseType_t weather_stack_rem = uxTaskGetStackHighWaterMark(g_weather_fetch_task_handle);
+            ESP_LOGW("DIAG", "Weather Fetch Task historical peak remaining stack: %u bytes", weather_stack_rem * 4);
+        }
+
+        if (g_network_boot_task_handle != NULL)
+        {
+            UBaseType_t network_boot_stack_rem = uxTaskGetStackHighWaterMark(g_network_boot_task_handle);
+            ESP_LOGW("DIAG", "Network Boot Task historical peak remaining stack: %u bytes", network_boot_stack_rem * 4);
+        }
+
+        TaskHandle_t diag_handle = service_diag_get_task_handle();
+        if (diag_handle != NULL)
+        {
+            UBaseType_t diag_stack_rem = uxTaskGetStackHighWaterMark(diag_handle);
+            ESP_LOGW("DIAG", "Diag Task historical peak remaining stack: %u bytes", diag_stack_rem * 4);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(6000)); // 每 6 秒打印一次任务的历史峰值剩余栈空间，监控内存泄漏和栈溢出风险
+    }
 }
 
 void app_main(void)
@@ -475,12 +530,14 @@ void app_main(void)
     ESP_ERROR_CHECK(service_os_init());
 
     // 优化点：立即点亮屏幕，部署显示和姿态任务 (半秒内亮屏，显示 Syncing...)
-    // UI任务需要多分配一点点栈（8KB），因为图形渲染在任务中执行
-    xTaskCreate(ui_display_task, "ui_display_task", 1024 * 8, NULL, 2, NULL);
-    // 优化点：传感器采集和计算任务需要多分配一点点栈（5KB），因为包含了算法计算和 I2C 通信
-    xTaskCreate(ppg_sensor_task, "ppg_sensor_task", 1024 * 5, (void *)i2c_bus_handle, 5, &g_ppg_task_handle);
+    // UI任务需要多分配一点点栈（16KB），因为图形渲染在任务中执行
+    xTaskCreate(ui_display_task, "ui_display_task", 1024 * 4, NULL, 2, &g_ui_task_handle);
+    // 优化点：传感器采集和计算任务需要多分配一点点栈（12KB），因为包含了算法计算和 I2C 通信
+    xTaskCreate(ppg_sensor_task, "ppg_sensor_task", 1024 * 3, (void *)i2c_bus_handle, 5, &g_ppg_task_handle);
     // 创建抬腕与低功耗控制管理任务
-    xTaskCreate(power_manage_task, "power_manage_task", 1024 * 4, (void *)i2c_bus_handle, 3, NULL);
+    xTaskCreate(power_manage_task, "power_manage_task", 1024 * 3, (void *)i2c_bus_handle, 3, &g_power_task_handle);
     // 优化点：将耗时的 WiFi 和 NTP 连网任务丢给后台引导任务去跑，完全不阻塞屏幕亮起！
-    xTaskCreate(network_boot_task, "network_boot_task", 1024 * 4, NULL, 1, NULL);
+    xTaskCreate(network_boot_task, "network_boot_task", 1024 * 3, NULL, 1, &g_network_boot_task_handle);
+    // 查看栈空间
+    xTaskCreate(seebyte, "seebyte_task", 1024 * 3, NULL, 1, NULL);
 }
