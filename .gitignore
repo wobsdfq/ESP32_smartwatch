@@ -1,0 +1,24 @@
+# 1. 忽略编译输出目录（极其庞大，严禁提交）
+build/
+build_*_*/
+
+# 2. 忽略 menuconfig 产生的备份文件
+sdkconfig.old
+
+# 3. 忽略 ESP-IDF 依赖管理器自动下载的外部组件（可通过 dependencies.lock 还原）
+managed_components/
+
+# 4. 忽略 Python 运行缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 5. 忽略 VSCode 个人本地及缓存配置（保留团队通用的任务/调试配置）
+.vscode/settings.json
+.vscode/c_cpp_properties.json
+.clangd/
+.cache/
+
+# 6. 临时备份或历史遗留文件
+*.bak
+*~

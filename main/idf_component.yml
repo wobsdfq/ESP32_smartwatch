@@ -1,0 +1,4 @@
+dependencies:
+  espressif/esp_lcd_gc9a01: "^2.0.4"
+  lvgl/lvgl: "^8.3.11"
+  espressif/cjson: "^1.7.0"

@@ -1,0 +1,33 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "Hal/hal_i2c/hal_i2c.c"
+        "Hal/hal_spi/hal_spi.c"
+        "Device/dev_gc9a01/dev_gc9a01.c"
+        "Device/dev_max30102/dev_max30102.c"
+        "Device/dev_mpu6050/dev_mpu6050.c"
+        "Service/service_os/service_os.c"
+        "Service/service_net/service_net.c"
+        "Service/service_power/service_power.c"
+        "Service/service_diag/service_diag.c"
+        "Business/biz_algorithm/biz_algorithm.c"
+    INCLUDE_DIRS
+        "."
+        "Hal/hal_i2c"
+        "Hal/hal_spi"
+        "Device/dev_gc9a01"
+        "Device/dev_max30102"
+        "Device/dev_mpu6050"
+        "Service/service_os"
+        "Service/service_net"
+        "Service/service_power"
+        "Service/service_diag"
+        "Business/biz_algorithm"
+    REQUIRES
+        esp_lcd
+        driver
+        driver esp_timer
+        nvs_flash
+        esp_wifi
+        esp_http_client
+)
